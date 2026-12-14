@@ -442,6 +442,20 @@ async function handleContractHtmlToPdf(req, res) {
 app.post('/api/contracts/html-to-pdf', requireApiKey, handleContractHtmlToPdf);
 app.post('/html-to-pdf', requireApiKey, handleContractHtmlToPdf);
 
+function repertoireDisposition(repertoire) {
+  const name = String(repertoire?.clientName || repertoire?.subtitle || 'Evento')
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Evento';
+  const rawDate = String(repertoire?.eventDate || '');
+  const dateMatch = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+  const brMatch = rawDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const date = dateMatch ? [dateMatch[3],dateMatch[2],dateMatch[1]].join('.') :
+    brMatch ? [brMatch[1],brMatch[2],brMatch[3]].join('.') : '';
+  const filename = ['Repertório', name, date].filter(Boolean).join(' - ') + '.pdf';
+  const ascii = filename.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '').replace(/[%";\\]/g, '_');
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
+  return 'inline; filename="' + ascii + '"; filename*=UTF-8\'\'' + encoded;
+}
+
 app.get('/api/repertoire/pdf/:token', requireApiKey, async (req, res) => {
   try {
     const token = String(req.params?.token || '').trim();
@@ -468,13 +482,13 @@ app.get('/api/repertoire/pdf/:token', requireApiKey, async (req, res) => {
     }
 
     const html = renderPremiumRepertoireHtml(repertoire);
-    const pdfBuffer = await generatePdfFromHtml(html);
+    const pdfBuffer = await generatePdfFromHtml(html, { repertoire: true });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Cache-Control', 'private, max-age=120');
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="repertorio-premium-${token.slice(0, 8)}.pdf"`
+      repertoireDisposition(repertoire)
     );
 
     return res.status(200).send(pdfBuffer);
